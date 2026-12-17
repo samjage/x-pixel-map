@@ -358,6 +358,14 @@ def image_label(path, sha, names, when, first=None):
 
 def restore_backup(sess, p):
     c = sess.ctx['choice']
+    from xpixelmap.image import as_saved
+    src = Path(c['path']).read_bytes(); img = as_saved(src)
+    if img != src:       # 0x80..0xa0 hold an old app80 command; the save writes 22 ff 00.. there (issue #1)
+        out = PROJECT / 'out' / 'ui'; out.mkdir(parents=True, exist_ok=True)
+        s256 = hashlib.sha256(img).hexdigest()
+        dst = out / f'{time.strftime("%Y%m%dT%H%M%S")}_restore_{s256[:12]}.bin'
+        dst.write_bytes(img)
+        c = sess.ctx['choice'] = dict(c, path=str(dst), sha256=s256, sha12=s256[:12])
     if sess.simulate:
         for k in range(3): p(f'Writing {c["name"]} back to the camera (simulated)', k / 3); time.sleep(0.15)
         return {'restored': c['sha12']}

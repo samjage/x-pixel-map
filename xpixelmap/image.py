@@ -1,6 +1,6 @@
 """Offline checks on config images (stdlib only)."""
 import hashlib
-from .constants import (IMAGE_SIZE, MAGIC_OFF, MAGIC, LIST_RELOAD_FLAG, USB_DEBUG, TRIGGER, APP80_AREA,
+from .constants import (IMAGE_SIZE, MAGIC_OFF, MAGIC, LIST_RELOAD_FLAG, USB_DEBUG, APP80_AREA,
                         APP80_SAVE_BYTES, LISTS, LIST_REGION_END, COUNT_FIELDS, LENS_REGION,
                         AF_WEIGHT_TABLES, AF_WEIGHT_CLASSES, RECC_GATE, RECC_GATE_ON)
 
@@ -58,8 +58,16 @@ def allowed_ranges(img, base):
     lb, li = {n: s for n, _, _, _, s, _ in list_layout(base)}, list_layout(img)
     r = [(b, min(IMAGE_SIZE, b + max(s, lb[n]))) for n, b, _, _, s, _ in li] + [COUNT_FIELDS]
     r += [(t + c, t + c + 1) for t in AF_WEIGHT_TABLES for c in AF_WEIGHT_CLASSES]
-    r += [RECC_GATE]
+    r += [RECC_GATE, APP80_AREA]          # the mailbox: checked separately to be exactly what the save leaves
     return sorted(r)
+
+
+def as_saved(img):
+    """img as flash holds it after `cfgdata save`: the save command writes 22 ff 00*31 at 0x80..0xa0 (its own app80
+    command mailbox), whatever was there before. A backup holds whatever the last app80 command left there, which on
+    a camera that was never saved this way is not 22 ff 00.. (issue #1), so every image this tool writes is built with
+    these bytes already in place: then the image sha256 is also the sha256 of the flash after the save."""
+    return bytes(img[:APP80_AREA[0]]) + APP80_SAVE_BYTES + bytes(img[APP80_AREA[1]:])
 
 
 def records(buf, n):
@@ -94,10 +102,11 @@ def presave_checks(img, base):
         bad.append(f'byte {LIST_RELOAD_FLAG:#x} = {img[LIST_RELOAD_FLAG]:#x}, need 0')
     if img[USB_DEBUG] != 0:
         bad.append(f'byte {USB_DEBUG:#x} (USB debug) = {img[USB_DEBUG]:#x}, need 0')
-    if img[TRIGGER[0]:TRIGGER[1]] != base[TRIGGER[0]:TRIGGER[1]]:
-        bad.append(f'trigger bytes 0x80..0x83 differ from base ({img[0x80:0x84].hex()} vs {base[0x80:0x84].hex()})')
+    # 0x80..0x83 are never written (they trigger app80 commands) and may differ from the base: the save command
+    # itself writes them, together with 0x84..0xa0, as 22 ff 00..; the image must already hold exactly that
     if img[APP80_AREA[0]:APP80_AREA[1]] != APP80_SAVE_BYTES:
-        bad.append('0x80..0xa0 is not what the save command leaves there (22 ff 00..): saved flash would differ')
+        bad.append(f'0x80..0xa0 is {img[0x80:0x88].hex()}.., not what the save command leaves there (22ff00..): '
+                   f'saved flash would differ (build the image with image.as_saved)')
     layout = list_layout(img)
     overflow = False
     for name, b, A, B, span, limit in layout:      # ALL six lists, counts taken from the image being written

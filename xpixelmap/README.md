@@ -17,12 +17,15 @@ real camera: the writes, read-backs and saves in the top-level README's tested s
   `22 00`. This is the only code path that writes 0x80..0xa0.
 - **Session order is enforced** (one session = one power-on in service mode): identify (product must be `X-T1`,
   size 0x420000/0x100) -> full backup read (must equal the base image, normally the known backup) -> offline pre-save
-  checks -> write the FULL image in 0x100-byte chunks (16,897 writes; 0x80..0x83 skipped, and only if the camera's
-  bytes already equal the image's) -> full read-back, sha256 must equal the image -> save only after a typed
+  checks -> write the FULL image in 0x100-byte chunks (16,897 writes; 0x80..0x83 skipped: when the camera's bytes
+  there differ from the image's `22 ff 00 00`, the save writes them) -> full read-back, sha256 must equal the image
+  (0x80..0x83 excluded when they differ) -> save only after a typed
   confirmation phrase `SAVE <sha12> TO CAMERA` at an interactive terminal. Any error taints the session: no
   further write or save; power-cycle and start again.
-- **Pre-save checks** (`image.presave_checks`): size; 0x202 = 55 AA; 0x244 = 0; 0xf7 = 0; 0x80..0x83 equal the
-  base; 0x80..0xa0 = `22 ff 00..` (what the save leaves there, so flash == image); ALL SIX lists, using the counts
+- **Pre-save checks** (`image.presave_checks`): size; 0x202 = 55 AA; 0x244 = 0; 0xf7 = 0; 0x80..0xa0 = `22 ff 00..`
+  (what the save leaves there, so flash == image; `build` puts these bytes into every image with `image.as_saved`,
+  because a backup holds whatever the camera's last app80 command left there, which is only `22 ff 00..` if its flash
+  was last written by this save: issue #1); ALL SIX lists, using the counts
   in the image, inside their own gap (0x76800<0x11c840<0x2bb8e0<0x3b4940<0x3b8ba8<0x3c31b0<0x400000; the boot
   loader itself would read up to 0x520000); zero padding bits; every record passes the factory invariants (x, y
   ranges, bits 12/16/29 clear: catches off-by-one counts); filler after a shrunk list is 0xff; lens block
@@ -50,9 +53,10 @@ python3 -m xpixelmap status [session_dir]
 ```
 Every camera command needs `--emu` or `--real`. `--emu` (container only) runs the same commands against the
 emulated camera; `--emu-flash-state FILE` keeps its flash between commands, `--yes-emulated` auto-confirms.
-`--allow-trigger-diff` (restore only) allows camera bytes 0x80..0x83 to differ from the backup (e.g. after a
-fallback to factory defaults they read 00 00 00 00); the read-back then ignores those 4 bytes because the app80
-save command itself rewrites them to `22 ff 00 00`. Output goes to `xpixelmap/data/` unless `--data-dir` is given.
+Camera bytes 0x80..0x83 may differ from the image (e.g. after a fallback to factory defaults they read
+00 00 00 00); the read-back then ignores those 4 bytes because the app80 save command itself rewrites them to
+`22 ff 00 00`, which every image holds. `restore` writes a backup with 0x80..0xa0 set the same way (it prints the
+resulting sha256, which `--confirm` then takes). `--allow-trigger-diff` is kept for images that do not hold these bytes. Output goes to `xpixelmap/data/` unless `--data-dir` is given.
 
 Tests (inside the container, project mounted read-only):
 ```

@@ -193,11 +193,14 @@ class Faults(unittest.TestCase):
         self.assertEqual(ram[0x202:0x204], b'\x55\xaa')
         self.assertEqual(ram[0x28e0:0x2904], bytes(0x24))     # all list counts zero
         self.assertTrue(self.cam.raw_reads)                   # the factory-copy path ran
-        if ram[0x80:0x84] != BACKUP[0x80:0x84]:
-            with self.assertRaises(Refused):                  # strict mode refuses differing trigger bytes
-                run_restore(self.t, journal('def1'), BACKUP, confirm=yes, log=quiet)
-            self.cam.reboot()
-        self.restore_and_check(allow_trigger_diff=True)      # app80 save rewrites 22 ff 00 00
+        self.assertNotEqual(ram[0x80:0x84], BACKUP[0x80:0x84])
+        stale = BACKUP[:0x80] + bytes(4) + BACKUP[0x84:]     # an image that does not hold what the save writes there
+        with self.assertRaises(Refused):
+            run_restore(self.t, journal('def1'), stale, confirm=yes, log=quiet)
+        self.assertEqual(self.cam.calls.get('write', 0), 0)
+        # the backup holds 22 ff 00.. at 0x80..0xa0: the app80 save rewrites the differing 0x80..0x83 to exactly
+        # that, so no --allow-trigger-diff is needed (issue #1)
+        self.restore_and_check(allow_trigger_diff=False)
 
 
 if __name__ == '__main__':

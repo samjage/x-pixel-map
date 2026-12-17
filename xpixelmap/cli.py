@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .constants import PROJECT, BACKUP_PATH, BACKUP_SHA256, DATA_DIR, IMAGE_SIZE, SAVE_PHRASE
 from . import firmware
-from .image import load_image, presave_checks, sha256, summary, ImageError
+from .image import load_image, presave_checks, sha256, summary, as_saved, ImageError
 from .journal import Journal, read_events, interpret
 from .session import Session, SessionError, run_write, run_restore
 from .build import build_file, parse_pixels, BuildError
@@ -100,6 +100,9 @@ def cmd_backup(args):
     if args.expect:
         exp = load_image(args.expect)
         ok = data == exp
+        if not ok and data == as_saved(exp):     # a backup restored: the save rewrote only its app80 mailbox
+            print('  (0x80..0xa0 hold what the save command writes there; every other byte is the expected image)')
+            ok = True
         print(f'  expected image {args.expect}: {"MATCH" if ok else "DIFFERS"}')
         if not ok:
             from .image import first_diff
@@ -138,7 +141,7 @@ def cmd_verify(args):
         from .build import _edit_lists, partner_extra
         el, pixels = _edit_lists(), parse_pixels(args.pixel)
         extra = partner_extra(el, pixels, parse_pixels(args.partner) if args.partner else [])
-        bad += el.check(base, img, pixels, extra)
+        bad += el.check(as_saved(base), img, pixels, extra)
     print('offline pre-save checks:', 'ALL PASSED' if not bad else 'FAILED')
     for b in bad: print('  -', b)
     if bad:
@@ -185,6 +188,11 @@ def cmd_restore(args):
     img = load_image(args.backup)
     if sha256(img) != args.backup_sha:
         raise ToolError(f'{args.backup} sha256 {sha256(img)} != expected {args.backup_sha}')
+    if as_saved(img) != img:
+        img = as_saved(img)
+        print(f'note: 0x80..0xa0 of this backup are the leftovers of an earlier app80 command; the save command writes '
+              f'22 ff 00.. there, so the image written is the backup with those bytes: sha256 {sha256(img)} '
+              f'(--confirm takes {sha256(img)[:12]})')
     t, cam = make_transport(args)
     j = Journal(_sessions(args), 'restore')
     print('session journal:', j.dir)

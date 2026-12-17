@@ -1,6 +1,6 @@
 """Emulated round trip for `verify`: the same Session code the real camera would get, driven against the
 emulated camera (needs unicorn: runs inside the xt1-emu:burner container)."""
-from .image import sha256
+from .image import sha256, as_saved
 from .journal import Journal
 from .session import Session, run_write, run_restore
 
@@ -32,9 +32,10 @@ def emulated_roundtrip(base, img, journal_root, log=print):
         lines.append(f'  per-shot setup {k}: before {[(m, hex(o), c) for m, o, c in before[k]]}')
         lines.append(f'  per-shot setup {k}: after  {[(m, hex(o), c) for m, o, c in after[k]]}')
     rec(all(after[k] for k in after), 'per-shot correction setup runs on the recalled image')
-    run_restore(t, Journal(journal_root, 'emu-restore'), base, confirm=lambda p: True, log=quiet)
+    back = as_saved(base)      # what restoring the backup leaves: the save rewrites its app80 mailbox 0x80..0xa0
+    run_restore(t, Journal(journal_root, 'emu-restore'), back, confirm=lambda p: True, log=quiet)
     cam.reboot()
-    s3 = Session(t, Journal(journal_root, 'emu-after-restore'), base, log=quiet)
+    s3 = Session(t, Journal(journal_root, 'emu-after-restore'), back, log=quiet)
     s3.identify(); data, sha, _ = s3.backup()
-    rec(data == base, f'restore drill: after restore + reboot, camera == base (sha256 {sha[:12]})')
+    rec(data == back, f'restore drill: after restore + reboot, camera == base{"" if back == base else " apart from 0x80..0xa0 (save mailbox)"} (sha256 {sha[:12]})')
     return ok, lines

@@ -2,12 +2,18 @@ import unittest
 
 import common
 from common import BACKUP, edited
-from xpixelmap.image import presave_checks, load_image, ImageError, list_layout
-from xpixelmap.constants import LISTS
+from xpixelmap.image import presave_checks, load_image, ImageError, list_layout, as_saved
+from xpixelmap.build import build_image
+from xpixelmap.constants import LISTS, APP80_SAVE_BYTES
 
 
 def corrupt(img, off, val):
     b = bytearray(img); b[off] = val; return bytes(b)
+
+
+def foreign_mailbox(img):
+    """img as a camera whose last app80 command was not this tool's save (issue #1): stale bytes at 0x80..0xa0."""
+    b = bytearray(img); b[0x80:0xa1] = bytes([0x0b, 0x01, 0x00, 0x02]) + bytes(range(1, 30)); return bytes(b)
 
 
 def set_u24(img, off, v):
@@ -41,6 +47,17 @@ class ImageChecks(unittest.TestCase):
         }
         for name, img in cases.items():
             self.assertNotEqual(presave_checks(img, BACKUP), [], name)
+
+    def test_foreign_app80_mailbox_in_base(self):
+        """Issue #1: a backup whose 0x80..0xa0 is not 22 ff 00.. still builds, and the image holds the save bytes."""
+        base = foreign_mailbox(BACKUP)
+        img, _ = build_image(base, [common.PIXEL])
+        self.assertEqual(img[0x80:0xa1], APP80_SAVE_BYTES)
+        self.assertEqual(img, as_saved(img))
+        self.assertEqual(presave_checks(img, base), [])
+        self.assertEqual(img, edited())                   # same image as from a base that was saved this way
+        self.assertNotEqual(presave_checks(base, base), [])   # the stale bytes themselves are never written as is
+        self.assertEqual(presave_checks(as_saved(base), base), [])   # restore writes the backup as the save leaves it
 
     def test_corrupted_count_fields(self):
         e = edited()

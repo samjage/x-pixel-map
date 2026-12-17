@@ -5,7 +5,7 @@ import contextlib
 import os
 
 from .constants import PROJECT, BACKUP_PATH
-from .image import load_image, presave_checks, sha256, summary
+from .image import load_image, presave_checks, sha256, summary, as_saved
 
 
 class BuildError(Exception):
@@ -52,7 +52,8 @@ def build_image(base, pixels, partners=()):
             new, log = el.add_pixels(base, pixels, extra)
     except SystemExit as e:
         raise BuildError(f'edit_lists refused: {e}')
-    bad = el.check(base, new, pixels, extra)
+    new = as_saved(new)                       # 0x80..0xa0 as the save command will leave them (issue #1)
+    bad = el.check(as_saved(base), new, pixels, extra)
     bad += presave_checks(new, base)
     if bad:
         raise BuildError('checks failed: ' + '; '.join(bad))

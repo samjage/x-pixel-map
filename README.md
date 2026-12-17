@@ -36,7 +36,7 @@ other byte differs.
 | `0x113b6` to `0x113d1` (28 bytes) | Autofocus correction weight, one byte per ISO/exposure class | **Yes**, set to 0 in the new image unless already 0. One table covers every focus-grid pixel, so it is tiny but important |
 | `0x2800` to `0x2804` (5 bytes) | Raw correction gate, one byte per ISO index | **Yes**, set to 127 (on at every shutter speed) when at the factory values |
 | Lists `list1`, `list3`, `list4`, `list5` | Other lists in the same image | No; the guided recipe does not edit them |
-| `0x80` to `0xa0` | Bytes the camera's own *save* command writes | Written by the camera when it saves, checked to be exactly what it leaves |
+| `0x80` to `0xa0` | The camera's service-command mailbox, not a setting. Its *save* command writes `22 ff 00…` here every time it saves | **Yes** when your backup holds something else: the new image already holds `22 ff 00…`, exactly what the save leaves, so the camera ends up byte for byte equal to the new image. `0x80` to `0x83` are never sent; the save writes them |
 | `0x202`, `0x244`, `0xf7` | Image marker, list-reload flag, USB debug flag | No; checked to stay as they are |
 | `0x3e0000` to `0x3fffff` | Lens profile data | No; checked identical |
 | Everything else in the image | | No; checked identical, byte for byte |
@@ -47,6 +47,9 @@ existed; they are checked like everything else and the tool leaves them as they 
 
 Not in this image at all, so never written: the firmware, the boot ROM, your photos and your memory card. After writing, the
 whole image is read back from the camera and compared with what was sent.
+
+Rolling back works the same way. If the backup you go back to still holds an older command in `0x80` to `0xa0`, the image
+written is that backup with `22 ff 00…` there, because the save writes those bytes anyway. Every other byte is the backup.
 
 ## Status: research project, one camera
 

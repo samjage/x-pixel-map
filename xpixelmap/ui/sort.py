@@ -141,6 +141,8 @@ def build(sess, p):
     if d == orig:
         sess.ctx.pop('candidate', None); p('Nothing to change: the camera already holds everything this scan would list', 1.0)
         return {'changes': 0, 'skipped': len(skipped)}
+    from xpixelmap.image import as_saved
+    d = as_saved(d)          # 0x80..0xa0 as the camera's save command leaves them, so the flash ends up == this file
     out = PROJECT / 'out' / 'ui'; out.mkdir(parents=True, exist_ok=True)
     path = out / f'{time.strftime("%Y%m%dT%H%M%S")}_candidate.bin'
     with open(path, 'xb') as fh: fh.write(d)

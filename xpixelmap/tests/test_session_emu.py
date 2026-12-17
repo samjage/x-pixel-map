@@ -57,6 +57,27 @@ class HappyPath(unittest.TestCase):
         from xpixelmap.constants import BACKUP_SHA256
         self.assertEqual(sha256(read_camera(t)), BACKUP_SHA256)
 
+    def test_foreign_app80_mailbox(self):
+        """Issue #1: camera flash whose 0x80..0xa0 is the leftover of another app80 command."""
+        from test_image import foreign_mailbox
+        from xpixelmap.build import build_image
+        from xpixelmap.image import as_saved
+        from xpixelmap.roundtrip import emulated_roundtrip
+        base = foreign_mailbox(BACKUP)
+        img, _ = build_image(base, [common.PIXEL])
+        cam, t = fresh(base)
+        s = run_write(t, journal('foreign'), base, img, confirm=yes, log=quiet)
+        self.assertTrue(s.saved)
+        self.assertEqual(cam.flash_image(), img)
+        cam.reboot()
+        self.assertEqual(read_camera(t, img), img)
+        r = run_restore(t, journal('foreign-restore'), as_saved(base), confirm=yes, log=quiet)
+        self.assertTrue(r.saved)
+        cam.reboot()
+        self.assertEqual(read_camera(t, as_saved(base)), as_saved(base))
+        ok, lines = emulated_roundtrip(base, img, common.TMP / 'sessions')
+        self.assertTrue(ok, '\n'.join(lines))
+
     def test_backup_files_never_overwritten(self):
         cam, t = fresh()
         s = Session(t, journal('bk'), BACKUP, log=quiet); s.identify()

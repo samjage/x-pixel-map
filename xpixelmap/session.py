@@ -3,7 +3,7 @@ identify -> backup (camera must equal the base image) -> write full image -> ful
 and refuses anything out of order. Any transport failure taints the session: no further write or save."""
 from pathlib import Path
 
-from .constants import IMAGE_SIZE, CHUNK, TRIGGER, EXPECTED_PRODUCT, SAVE_PHRASE, SAVE_CMD
+from .constants import IMAGE_SIZE, CHUNK, TRIGGER, APP80_AREA, APP80_SAVE_BYTES, EXPECTED_PRODUCT, SAVE_PHRASE, SAVE_CMD
 from .image import sha256, presave_checks, first_diff
 from .transport import TransportError
 from .allowlist import ForbiddenOperation
@@ -118,7 +118,9 @@ class Session:
             self._fail('write_failed', e, offset=0)
             raise Aborted(f'trigger read failed: {e}')
         if cam_trig != img[TRIGGER[0]:TRIGGER[1]]:
-            if not (allow_trigger_diff and self.restore_mode):
+            # presave_checks guarantees img 0x80..0xa0 == what the save command writes, so the save itself sets
+            # 0x80..0x83 to the image's bytes (issue #1); the read-back skips them
+            if not (img[APP80_AREA[0]:APP80_AREA[1]] == APP80_SAVE_BYTES or (allow_trigger_diff and self.restore_mode)):
                 self._refuse(f'camera bytes 0x80..0x83 = {cam_trig.hex()} != image {img[0x80:0x84].hex()}; they are '
                              f'never written (restore may pass --allow-trigger-diff: the save command rewrites them)')
             self.trigger_diff = True
