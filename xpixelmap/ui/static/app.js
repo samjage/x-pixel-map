@@ -1057,8 +1057,9 @@ function renderApprove(step) {
     return;
   }
 
-  if (step.status === 'failed') {
-    els.card.appendChild(h('p', 'hint', 'Nothing was written. Fix the cause, then use Back or Retry where offered.'));
+  const failed = step.status === 'failed';
+  if (failed) {
+    els.card.appendChild(h('p', 'hint', 'This write did not finish. Fix the cause (see the message below), then press Retry to approve it again.'));
   }
 
   const s = step.summary;
@@ -1075,7 +1076,8 @@ function renderApprove(step) {
 
   const confirm = s.confirm;
   if (confirm) add(box, h('div', 'hint', 'New pixel map'), h('div', 'sha', confirm));
-  const btn = h('button', 'danger', confirm ? `Approve and write ${confirm}` : 'Approve');
+  const verb = failed ? 'Retry' : 'Approve';
+  const btn = h('button', 'danger', confirm ? `${verb} and write ${confirm}` : verb);
   btn.type = 'button';
   btn.onclick = () => { btn.disabled = true; act('approve', confirm ? { confirm } : {}); };
   const btns = h('div', 'btns');
