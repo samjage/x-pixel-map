@@ -67,6 +67,43 @@ class Engine(unittest.TestCase):
         s2 = EN.Session(s.dir, st, lambda: 'normal')
         self.assertEqual(s2.state['steps'][0]['status'], 'pending')
 
+    def test_failed_approve_step_can_be_retried(self):
+        # issue #1: "Restore settings and clock" (an approve step) failed with LIBUSB_ERROR_BUSY and showed no Retry
+        tries = []
+        def fn(s, p):
+            tries.append(1)
+            if len(tries) == 1: raise EN.StopRequest('settings restore failed: LIBUSB_ERROR_BUSY')
+            return {'restored': 'ok'}
+        st = [EN.Step('restore', 'P', 'Restore', 'approve', fn=fn, writes=True,
+                      summary=lambda s: {'title': 't', 'lines': [], 'confirm': None}),
+              EN.Step('y', 'P', 'Last', 'instruct', items=[{'text': 'y'}])]
+        s, _ = mksession(st)
+        self.assertTrue(s.act('approve')['ok'])
+        for _ in range(50):
+            if s.state['steps'][0]['status'] == 'failed': break
+            time.sleep(0.05)
+        self.assertEqual(s.state['steps'][0]['status'], 'failed')
+        self.assertIsNotNone(s.view()['steps'][0].get('summary'))   # the page needs it to draw the Retry form
+        self.assertTrue(s.act('approve')['ok'])                       # approving again is the retry
+        for _ in range(50):
+            if s.state['index'] == 1: break
+            time.sleep(0.05)
+        self.assertEqual((len(tries), s.state['steps'][0]['status'], s.state['index']), (2, 'done', 1))
+
+    def test_resume_moves_past_steps_already_done(self):
+        # issue #1: a step marked done (here: done by hand) kept the resumed session on that step
+        st = [EN.Step(i, 'P', i, 'instruct', items=[{'text': i}]) for i in ('a', 'restore', 'check')]
+        s, _ = mksession(st)
+        s.state['steps'][0]['status'] = 'done'; s.state['steps'][1]['status'] = 'done'; s.state['index'] = 1; s.save()
+        s2 = EN.Session(s.dir, st, lambda: 'normal')
+        self.assertEqual(s2.state['index'], 2)
+        self.assertEqual(s2.current()[0].id, 'check')
+
+    def test_usb_busy_says_what_holds_the_camera(self):
+        rc, out = K.sh([sys.executable, '-c', 'import sys; sys.exit("usb1.USBErrorBusy: LIBUSB_ERROR_BUSY [-6]")'], 30)
+        self.assertTrue(rc)
+        self.assertIn('gvfs', out.strip()[-300:])                    # survives the 300-character cut in the stop message
+
 
 @unittest.skipUnless(V12, 'needs the v12 backup')
 class Sorting(unittest.TestCase):

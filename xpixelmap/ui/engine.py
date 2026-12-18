@@ -51,6 +51,9 @@ class Session:
                 raise ValueError('this saved session was made by a different version of the recipe and cannot be resumed')
             for s in self.state['steps']:            # a run that was cut off by a crash must be re-run, never assumed done
                 if s['status'] == 'running': s['status'] = 'pending'; s['note'] = 'interrupted; press Retry'
+            i = int(self.state.get('index') or 0)         # never resume on a step that is already done (issue #1)
+            while i < len(self.state['steps']) and self.state['steps'][i]['status'] in ('done', 'skipped'): i += 1
+            self.state['index'] = i
         else:
             self.state = {'created': time.strftime('%Y-%m-%d %H:%M:%S'), 'index': 0, 'simulate': simulate,
                           'steps': [{'id': s.id, 'status': 'pending', 'ticks': {}, 'note': ''} for s in steps],
@@ -107,7 +110,7 @@ class Session:
                 if st.kind == 'choose' and self.state['index'] == self.steps.index(st):
                     try: d['choices'] = st.fn(self)
                     except Exception as e: d['choices'] = []; d['note'] = str(e)
-                if st.kind == 'approve' and s['status'] in ('pending', 'ready') and self.state['index'] == self.steps.index(st):
+                if st.kind == 'approve' and s['status'] in ('pending', 'ready', 'failed') and self.state['index'] == self.steps.index(st):
                     try: d['summary'] = st.summary(self)
                     except Exception as e: d['summary'] = {'title': 'cannot prepare this step', 'lines': [str(e)], 'confirm': None}
                 out['steps'].append(d)
@@ -140,6 +143,8 @@ class Session:
                     return {'ok': False, 'error': f'waiting for the camera in {st.wait_for} mode on USB'}
                 return self._finish(s, {'note': 'done'})
             if action == 'approve' and st.kind == 'approve':
+                if s['status'] not in ('pending', 'ready', 'failed'):   # failed: approving again is the Retry
+                    return {'ok': False, 'error': f'this step is {s["status"]}'}
                 summ = st.summary(self)
                 if summ.get('confirm') and kw.get('confirm') != summ['confirm']:
                     return {'ok': False, 'error': 'confirmation does not match this step'}

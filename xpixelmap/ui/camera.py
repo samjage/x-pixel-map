@@ -35,7 +35,14 @@ def sh(args, timeout=900, writes=False):
     except subprocess.TimeoutExpired:
         what = 'the camera probe' if len(args) > 1 and args[1] == '-c' else ' '.join(str(a) for a in args[1:3])[:60]
         raise StopRequest(f'{what} did not finish within {timeout} s.' + (' ' + WRITE_TIMEOUT if writes else ''))
-    return r.returncode, (r.stdout + r.stderr)
+    out = r.stdout + r.stderr
+    if r.returncode and re.search(r'LIBUSB_ERROR_BUSY|Resource busy|Could not claim the USB device', out):
+        out += ' ' + USB_BUSY
+    return r.returncode, out
+
+
+USB_BUSY = ('Another program is holding the camera, on Linux Mint and GNOME usually gvfs: close any file manager '
+            'showing the camera, or run: pkill -f gvfs-gphoto2-volume-monitor; pkill -f gvfsd-gphoto2. Then retry.')
 
 
 def sha12(path):
