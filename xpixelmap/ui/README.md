@@ -19,6 +19,11 @@ uv pip install --python .venv/bin/python numpy pywebview unicorn
 ```
 
 - `--browser`: no window; serve only and print the address (open it in any browser).
+- Resuming continues at the first step that is not done or skipped (the saved `index` is moved past any that are).
+- A failed step offers **Retry**. A failed approve step (one that writes the camera) shows its approval again, and
+  approving it is the retry; the server sends that step's summary while it is pending, ready or failed.
+- A camera command that fails with the USB device busy gets a hint naming gvfs and how to free the camera
+  (`USB_BUSY` in `camera.py`), so the 300-character stop message still says what to do.
 - No app window available (pywebview or GTK WebKit missing): the page opens in the default browser instead.
 - **How it works** in the header (and the Guide card on the home menu) opens a plain-language page about hot pixels,
   what the camera already does, and exactly what the tool changes. Escape or **Back to the app** returns to where you were.

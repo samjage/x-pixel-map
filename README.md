@@ -144,6 +144,23 @@ After installing, search for **X Pixel Map** in your launcher; it opens as its o
 The app is its own window: the local server runs only while the window is open, and closing the window asks first (and is refused
 while a step is running), so there is no background service and no tray icon.
 
+## If a step stops
+
+- **Retry.** A step that stops shows why, in plain words, and offers **Retry**. On a step that writes to the camera, Retry
+  shows the approval again: approve it a second time to try once more. A step that failed is never retried on its own.
+- **Coming back later.** Close the app at any point that is not in the middle of a step. Reopening it continues the
+  unfinished session at the first step that is not done yet.
+- **"Another program is holding the camera" (`LIBUSB_ERROR_BUSY`).** On Linux Mint and other GNOME desktops, gvfs opens
+  cameras by itself as soon as they are plugged in, and then the tool cannot reach the camera. Close any file manager
+  window showing the camera, or free it from a terminal, then press Retry:
+
+  ```bash
+  pkill -f gvfs-gphoto2-volume-monitor; pkill -f gvfsd-gphoto2
+  ```
+
+  gvfs can come back later (after logging in again, for example), so you may need to do this again.
+- **Updating.** In your checkout, run `git pull`, then `packaging/linux/make-update.sh`. Your backups and sessions are kept.
+
 ## Your own files
 
 The tool never ships anyone's camera data. The first run reads your camera once in service mode and keeps that as your backup. It expects:
