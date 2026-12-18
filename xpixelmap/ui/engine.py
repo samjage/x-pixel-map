@@ -107,7 +107,7 @@ class Session:
                 if st.kind == 'choose' and self.state['index'] == self.steps.index(st):
                     try: d['choices'] = st.fn(self)
                     except Exception as e: d['choices'] = []; d['note'] = str(e)
-                if st.kind == 'approve' and s['status'] in ('pending', 'ready') and self.state['index'] == self.steps.index(st):
+                if st.kind == 'approve' and s['status'] in ('pending', 'ready', 'failed') and self.state['index'] == self.steps.index(st):   # failed: shown again for Retry
                     try: d['summary'] = st.summary(self)
                     except Exception as e: d['summary'] = {'title': 'cannot prepare this step', 'lines': [str(e)], 'confirm': None}
                 out['steps'].append(d)

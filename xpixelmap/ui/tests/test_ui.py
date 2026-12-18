@@ -60,6 +60,31 @@ class Engine(unittest.TestCase):
             time.sleep(0.05)
         self.assertEqual(ran, [1]); self.assertEqual(s.state['steps'][1]['status'], 'skipped'); self.assertEqual(s.state['index'], 2)
 
+    def test_failed_write_can_be_retried(self):
+        # issue #1: a failed restore (e.g. LIBUSB_ERROR_BUSY) showed no Retry, so the session was stuck
+        tries = []
+        def fn(s, p):
+            tries.append(1)
+            if len(tries) == 1: raise EN.StopRequest('settings restore failed: LIBUSB_ERROR_BUSY')
+            return {'restored': 'abc123abc123'}
+        st = [EN.Step('restore', 'P', 'Restore settings and clock', 'approve', fn=fn,
+                      summary=lambda s: {'title': 't', 'lines': [], 'confirm': 'abc123abc123'}, writes=True),
+              EN.Step('y', 'P', 'Last', 'instruct', items=[{'text': 'y'}])]
+        s, _ = mksession(st)
+        self.assertTrue(s.act('approve', confirm='abc123abc123')['ok'])
+        for _ in range(50):
+            if s.state['steps'][0]['status'] == 'failed' and not (s.worker and s.worker.is_alive()): break
+            time.sleep(0.05)
+        v = s.view()['steps'][0]
+        self.assertEqual(v['status'], 'failed'); self.assertIn('BUSY', v['note'])
+        self.assertEqual(v['summary']['confirm'], 'abc123abc123')        # the UI can draw Retry from this
+        self.assertFalse(s.act('approve', confirm='wrong')['ok'])        # a retry still needs the same confirmation
+        self.assertTrue(s.act('approve', confirm='abc123abc123')['ok'])
+        for _ in range(50):
+            if s.state['index'] == 1: break
+            time.sleep(0.05)
+        self.assertEqual(len(tries), 2); self.assertEqual(s.state['steps'][0]['status'], 'done'); self.assertEqual(s.state['index'], 1)
+
     def test_interrupted_run_is_never_assumed_done(self):
         st = [EN.Step('r', 'P', 'Run', 'run', fn=lambda s, p: {})]
         s, _ = mksession(st)
